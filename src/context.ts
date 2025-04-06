@@ -15,13 +15,15 @@
  */
 
 import { fork } from 'child_process';
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 import * as playwright from 'playwright';
 import yaml from 'yaml';
 
-import { waitForCompletion } from './tools/utils';
 import { ToolResult } from './tools/tool';
+import { waitForCompletion } from './tools/utils';
 
 export type ContextOptions = {
   browserName?: 'chromium' | 'firefox' | 'webkit';
@@ -39,6 +41,8 @@ type RunOptions = {
   status?: string;
   noClearFileChooser?: boolean;
 };
+
+const logger = new console.Console(fs.createWriteStream('./output.txt', { flags: 'a' }))
 
 export class Context {
   private _options: ContextOptions;
@@ -62,8 +66,23 @@ export class Context {
   }
 
   async newTab(): Promise<Tab> {
+    logger.log(`newTab`)
     const browserContext = await this._ensureBrowserContext();
     const page = await browserContext.newPage();
+    page.on('download', async (download) => {
+      logger.log(`download on newtab`)
+      // ダウンロードされるファイルの名前を取得
+      const suggestedFilename = download.suggestedFilename()
+
+      // 保存先のフルパスを作成
+      const downloadsFolder = path.join(os.homedir(), 'Downloads')
+      const downloadPath = path.join(downloadsFolder, suggestedFilename)
+
+      // ファイルを保存
+      await download.saveAs(downloadPath)
+
+      logger.log(`File downloaded to: ${downloadPath}`)
+    })
     this._currentTab = this._tabs.find(t => t.page === page)!;
     return this._currentTab;
   }
@@ -75,8 +94,24 @@ export class Context {
 
   async ensureTab(): Promise<Tab> {
     const context = await this._ensureBrowserContext();
-    if (!this._currentTab)
-      await context.newPage();
+    logger.log(`ensureTab`)
+    if (!this._currentTab) {
+      const page = await context.newPage()
+      logger.log(`newPage`)
+      page.on('download', async (download) => {
+        // ダウンロードされるファイルの名前を取得
+        const suggestedFilename = download.suggestedFilename()
+
+        // 保存先のフルパスを作成
+        const downloadsFolder = path.join(os.homedir(), 'Downloads')
+        const downloadPath = path.join(downloadsFolder, suggestedFilename)
+
+        // ファイルを保存
+        await download.saveAs(downloadPath)
+
+        logger.log(`File downloaded to: ${downloadPath}`)
+      })
+    }
     return this._currentTab!;
   }
 
@@ -101,6 +136,16 @@ export class Context {
   }
 
   private _onPageCreated(page: playwright.Page) {
+    logger.log(`onPageCreated`)
+    page.on("download", async (download) => {
+      logger.log(`File downloaded on page created`)
+      const suggestedFilename = download.suggestedFilename()
+      const downloadsFolder = path.join(os.homedir(), 'Downloads')
+      const downloadPath = path.join(downloadsFolder, suggestedFilename)
+      await download.saveAs(downloadPath)
+      logger.log(`File downloaded to: ${downloadPath}`)
+    })
+
     const tab = new Tab(this, page, tab => this._onPageClosed(tab));
     this._tabs.push(tab);
     if (!this._currentTab)
