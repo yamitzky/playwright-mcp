@@ -33,10 +33,14 @@ const listDownloads: Tool = {
         code: [`// <internal code to list downloads>`],
         captureSnapshot: false,
         waitForNetwork: false,
-        content: [{
-          type: 'text',
-          text: `Downloads: ${downloads}`,
-        }],
+        action: async () => {
+          return {
+            content: [{
+              type: 'text',
+              text: `Downloads: ${downloads}`,
+            }],
+          };
+        },
       };
     },
   };
